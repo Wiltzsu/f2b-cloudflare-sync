@@ -11,6 +11,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.29.0",
+    "pydantic>=2.14.4",
 ]
 
 # CLI entry point (`f2b-cf`) is added in DEV-177, once there is a main() to point at.
@@ -49,6 +50,7 @@ select = [
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

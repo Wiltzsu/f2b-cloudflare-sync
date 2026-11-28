@@ -1,4 +1,4 @@
-# f2b-cloudflare-sync
+## f2b-cloudflare-sync
 
 Mirror [fail2ban](https://github.com/fail2ban/fail2ban) bans into a Cloudflare **account-level IP list**, so one WAF custom rule (`ip.src in $f2b_banned`) blocks banned IPs at the edge, before they reach the origin.
 
