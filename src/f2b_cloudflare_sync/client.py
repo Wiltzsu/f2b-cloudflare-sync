@@ -1,0 +1,68 @@
+"""HTTP client for the Cloudflare account Lists API."""
+
+import httpx
+
+from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList
+
+API_BASE = "https://api.cloudflare.com/client/v4"
+
+
+class CloudflareError(Exception):
+    """The API returned an error, or a response we could not use."""
+
+    errors: list[ApiMessage]
+
+    def __init__(self, message: str, errors: list[ApiMessage] | None = None) -> None:
+        super().__init__(message)
+
+        self.errors = errors or []
+
+
+class AuthError(CloudflareError):
+    """The token is missing, invalid, or lacks permission (HTTP 401/403)."""
+
+
+class ListNotFoundError(CloudflareError):
+    """No list with the given name exists on the account."""
+
+
+class CloudflareClient:
+    """Talks to /accounts/{account_id}/rules/lists."""
+
+    def __init__(
+        self, token: str, account_id: str, *, base_url: str = API_BASE, timeout: float = 10.0
+    ) -> None:
+        self._account_id = account_id
+        self._http = httpx.Client(
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=timeout,
+        )
+
+    def close(self) -> None:
+        self._http.close()
+
+    def find_list(self, name: str) -> IPList:
+        """Return the IP list called 'name', or raise ListNotFoundError."""
+        response = self._http.get(f"/accounts/{self._account_id}/rules/lists")
+        envelope = Envelope[list[IPList]].model_validate_json(response.text)
+        lists = _unwrap(response, envelope)
+
+        for ip_list in lists:
+            if ip_list.name == name:
+                if ip_list.kind != "ip":
+                    raise CloudflareError(f"list {name!r} is a {ip_list.kind} list, not ip")
+                return ip_list
+
+        raise ListNotFoundError(f"no list named {name!r} on this account")
+
+
+def _unwrap[T](response: httpx.Response, envelope: Envelope[T]) -> T:
+    """Return envelope.result, or raise the right error for a failed call."""
+    if response.status_code in (401, 403):
+        raise AuthError(f"authentication failed (HTTP {response.status_code})", envelope.errors)
+    if not envelope.success or envelope.result is None:
+        raise CloudflareError(
+            f"Cloudflare API call failed (HTTP {response.status_code})", envelope.errors
+        )
+    return envelope.result
