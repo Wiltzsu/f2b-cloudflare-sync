@@ -58,3 +58,8 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+
+# Editor type checker (basedpyright in VSCodium). "strict" matches mypy strict
+# in CI; basedpyright's default mode adds pedantic extras on top of that.
+[tool.basedpyright]
+typeCheckingMode = "strict"
