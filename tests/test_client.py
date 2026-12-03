@@ -2,7 +2,7 @@ import httpx
 import pytest
 import respx
 
-from f2b_cloudflare_sync.client import CloudflareClient
+from f2b_cloudflare_sync.client import AuthError, CloudflareClient, ListNotFoundError
 
 LISTS_URL = "https://api.cloudflare.com/client/v4/accounts/acc123/rules/lists"
 
@@ -43,3 +43,25 @@ def test_find_list_sends_bearer_token(client: CloudflareClient) -> None:
     client.find_list("f2b_banned")
 
     assert route.calls.last.request.headers["Authorization"] == "Bearer test-token"
+
+
+@respx.mock
+def test_find_list_missing_name_raises(client: CloudflareClient) -> None:
+    respx.get(LISTS_URL).mock(return_value=httpx.Response(200, json=ok([F2B_LIST])))
+
+    with pytest.raises(ListNotFoundError):
+        client.find_list("other_list")
+
+
+@respx.mock
+def test_find_list_bad_token_raises_auth_error(client: CloudflareClient) -> None:
+    body = {
+        "success": False,
+        "errors": [{"code": 10000, "message": "Authentication error"}],
+        "messages": [],
+        "result": None,
+    }
+    respx.get(LISTS_URL).mock(return_value=httpx.Response(403, json=body))
+
+    with pytest.raises(AuthError):
+        client.find_list("f2b_banned")
