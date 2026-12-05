@@ -30,7 +30,5 @@ jobs:
       - name: Type check
         run: uv run mypy
 
-      # Exit code 5 = "no tests collected". Allowed until the first test lands;
-      # remove the `|| ...` part then, so a missing test suite fails CI.
       - name: Test
-        run: uv run pytest || [ $? -eq 5 ]
+        run: uv run pytest
