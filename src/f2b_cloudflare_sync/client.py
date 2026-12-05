@@ -2,7 +2,7 @@
 
 import httpx
 
-from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList, ListItem
+from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList, ListItem, Operation
 
 API_BASE = "https://api.cloudflare.com/client/v4"
 
@@ -74,6 +74,24 @@ class CloudflareClient:
             cursor = info.cursors.after if info is not None and info.cursors is not None else None
             if cursor is None:
                 return items
+
+    def add_items(self, list_id: str, ips: list[str], comment: str = "") -> str:
+        """Add IPs to the list. Returns the operation id to poll."""
+        body = [{"ip": ip, "comment": comment} for ip in ips]
+        response = self._http.post(
+            f"/accounts/{self._account_id}/rules/lists/{list_id}/items", json=body
+        )
+        envelope = Envelope[Operation].model_validate_json(response.text)
+        return _unwrap(response, envelope).operation_id
+
+    def delete_items(self, list_id: str, item_ids: list[str]) -> str:
+        """Remove items by id. Returns the operation id to poll."""
+        body = {"items": [{"id": item_id} for item_id in item_ids]}
+        response = self._http.request(
+            "DELETE", f"/accounts/{self._account_id}/rules/lists/{list_id}/items", json=body
+        )
+        envelope = Envelope[Operation].model_validate_json(response.text)
+        return _unwrap(response, envelope).operation_id
 
 
 def _unwrap[T](response: httpx.Response, envelope: Envelope[T]) -> T:

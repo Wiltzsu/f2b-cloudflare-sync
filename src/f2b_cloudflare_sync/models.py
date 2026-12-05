@@ -63,3 +63,9 @@ class ListItem(CloudflareModel):
     comment: str = ""
     created_on: datetime
     modified_on: datetime
+
+
+class Operation(CloudflareModel):
+    """Job id retuned by add/delete. Poll it to see when the change is done."""
+
+    operation_id: str
