@@ -19,6 +19,19 @@ class ApiMessage(CloudflareModel):
     message: str
 
 
+class Cursors(CloudflareModel):
+    """Page markers. `after` is missing on the last page."""
+
+    before: str | None = None
+    after: str | None = None
+
+
+class ResultInfo(CloudflareModel):
+    """Paging info that some endpoints add next to `result`."""
+
+    cursors: Cursors | None = None
+
+
 class Envelope[T](CloudflareModel):
     """The wrapper around every Cloudflare API response."""
 
@@ -26,6 +39,7 @@ class Envelope[T](CloudflareModel):
     errors: list[ApiMessage]
     messages: list[ApiMessage]
     result: T | None = None
+    result_info: ResultInfo | None = None
 
 
 class IPList(CloudflareModel):
@@ -37,5 +51,15 @@ class IPList(CloudflareModel):
     kind: Literal["ip", "redirect", "hostname", "asn"]
     num_items: int
     num_referencing_filters: int
+    created_on: datetime
+    modified_on: datetime
+
+
+class ListItem(CloudflareModel):
+    """One IP address on a list."""
+
+    id: str
+    ip: str
+    comment: str = ""
     created_on: datetime
     modified_on: datetime

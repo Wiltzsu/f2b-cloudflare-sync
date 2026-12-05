@@ -2,7 +2,7 @@
 
 import httpx
 
-from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList
+from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList, ListItem
 
 API_BASE = "https://api.cloudflare.com/client/v4"
 
@@ -55,6 +55,25 @@ class CloudflareClient:
                 return ip_list
 
         raise ListNotFoundError(f"no list named {name!r} on this account")
+
+    def list_items(self, list_id: str) -> list[ListItem]:
+        """Return every item on the list, following the page cursors."""
+        items: list[ListItem] = []
+        cursor: str | None = None
+
+        while True:
+            params = {"cursor": cursor} if cursor else {}
+            response = self._http.get(
+                f"/accounts/{self._account_id}/rules/lists/{list_id}/items", params=params
+            )
+            envelope = Envelope[list[ListItem]].model_validate_json(response.text)
+            page = _unwrap(response, envelope)
+            items.extend(page)
+
+            info = envelope.result_info
+            cursor = info.cursors.after if info is not None and info.cursors is not None else None
+            if cursor is None:
+                return items
 
 
 def _unwrap[T](response: httpx.Response, envelope: Envelope[T]) -> T:
