@@ -66,6 +66,14 @@ class ListItem(CloudflareModel):
 
 
 class Operation(CloudflareModel):
-    """Job id retuned by add/delete. Poll it to see when the change is done."""
+    """Job id returned by add/delete. Poll it to see when the change is done."""
 
     operation_id: str
+
+
+class BulkOperation(CloudflareModel):
+    """Status of an add/delete job. `error` is set only when it failed."""
+
+    id: str
+    status: Literal["pending", "running", "completed", "failed"]
+    error: str = ""

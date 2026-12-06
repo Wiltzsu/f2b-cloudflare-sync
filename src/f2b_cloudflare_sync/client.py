@@ -1,8 +1,17 @@
 """HTTP client for the Cloudflare account Lists API."""
 
+import time
+
 import httpx
 
-from f2b_cloudflare_sync.models import ApiMessage, Envelope, IPList, ListItem, Operation
+from f2b_cloudflare_sync.models import (
+    ApiMessage,
+    BulkOperation,
+    Envelope,
+    IPList,
+    ListItem,
+    Operation,
+)
 
 API_BASE = "https://api.cloudflare.com/client/v4"
 
@@ -92,6 +101,30 @@ class CloudflareClient:
         )
         envelope = Envelope[Operation].model_validate_json(response.text)
         return _unwrap(response, envelope).operation_id
+
+    def get_operation(self, operation_id: str) -> BulkOperation:
+        """Return the current status of an add/delete job."""
+        response = self._http.get(
+            f"/accounts/{self._account_id}/rules/lists/bulk_operations/{operation_id}"
+        )
+        envelope = Envelope[BulkOperation].model_validate_json(response.text)
+        return _unwrap(response, envelope)
+
+    def wait_for_operation(
+        self, operation_id: str, *, interval: float = 1.0, timeout: float = 60.0
+    ) -> None:
+        """Ask about the job until it is done. Raise if it fails or takes too long."""
+        deadline = time.monotonic() + timeout
+
+        while True:
+            operation = self.get_operation(operation_id)
+            if operation.status == "completed":
+                return
+            if operation.status == "failed":
+                raise CloudflareError(f"operation {operation_id} failed: {operation.error}")
+            if time.monotonic() > deadline:
+                raise CloudflareError(f"operation {operation_id} not done after {timeout}s")
+            time.sleep(interval)
 
 
 def _unwrap[T](response: httpx.Response, envelope: Envelope[T]) -> T:
