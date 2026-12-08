@@ -39,9 +39,18 @@ class CloudflareClient:
     """Talks to /accounts/{account_id}/rules/lists."""
 
     def __init__(
-        self, token: str, account_id: str, *, base_url: str = API_BASE, timeout: float = 10.0
+        self,
+        token: str,
+        account_id: str,
+        *,
+        base_url: str = API_BASE,
+        timeout: float = 10.0,
+        retries: int = 3,
+        retry_delay: float = 1.0,
     ) -> None:
         self._account_id = account_id
+        self._retries = retries
+        self._retry_delay = retry_delay
         self._http = httpx.Client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {token}"},
@@ -51,9 +60,23 @@ class CloudflareClient:
     def close(self) -> None:
         self._http.close()
 
+    def _request(
+        self, method: str, url: str, *, params: dict[str, str] | None = None, json: object = None
+    ) -> httpx.Response:
+        """Send a request. On 429 or 5xx, wait and try again, up to `retries` tries in all."""
+        attempt = 1
+
+        while True:
+            response = self._http.request(method, url, params=params, json=json)
+            busy = response.status_code == 429 or response.status_code >= 500
+            if not busy or attempt >= self._retries:
+                return response
+            time.sleep(self._retry_delay * 2 ** (attempt - 1))
+            attempt += 1
+
     def find_list(self, name: str) -> IPList:
         """Return the IP list called 'name', or raise ListNotFoundError."""
-        response = self._http.get(f"/accounts/{self._account_id}/rules/lists")
+        response = self._request("GET", f"/accounts/{self._account_id}/rules/lists")
         envelope = Envelope[list[IPList]].model_validate_json(response.text)
         lists = _unwrap(response, envelope)
 
@@ -72,8 +95,8 @@ class CloudflareClient:
 
         while True:
             params = {"cursor": cursor} if cursor else {}
-            response = self._http.get(
-                f"/accounts/{self._account_id}/rules/lists/{list_id}/items", params=params
+            response = self._request(
+                "GET", f"/accounts/{self._account_id}/rules/lists/{list_id}/items", params=params
             )
             envelope = Envelope[list[ListItem]].model_validate_json(response.text)
             page = _unwrap(response, envelope)
@@ -87,8 +110,8 @@ class CloudflareClient:
     def add_items(self, list_id: str, ips: list[str], comment: str = "") -> str:
         """Add IPs to the list. Returns the operation id to poll."""
         body = [{"ip": ip, "comment": comment} for ip in ips]
-        response = self._http.post(
-            f"/accounts/{self._account_id}/rules/lists/{list_id}/items", json=body
+        response = self._request(
+            "POST", f"/accounts/{self._account_id}/rules/lists/{list_id}/items", json=body
         )
         envelope = Envelope[Operation].model_validate_json(response.text)
         return _unwrap(response, envelope).operation_id
@@ -96,7 +119,7 @@ class CloudflareClient:
     def delete_items(self, list_id: str, item_ids: list[str]) -> str:
         """Remove items by id. Returns the operation id to poll."""
         body = {"items": [{"id": item_id} for item_id in item_ids]}
-        response = self._http.request(
+        response = self._request(
             "DELETE", f"/accounts/{self._account_id}/rules/lists/{list_id}/items", json=body
         )
         envelope = Envelope[Operation].model_validate_json(response.text)
@@ -104,8 +127,8 @@ class CloudflareClient:
 
     def get_operation(self, operation_id: str) -> BulkOperation:
         """Return the current status of an add/delete job."""
-        response = self._http.get(
-            f"/accounts/{self._account_id}/rules/lists/bulk_operations/{operation_id}"
+        response = self._request(
+            "GET", f"/accounts/{self._account_id}/rules/lists/bulk_operations/{operation_id}"
         )
         envelope = Envelope[BulkOperation].model_validate_json(response.text)
         return _unwrap(response, envelope)
